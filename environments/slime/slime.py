@@ -254,7 +254,10 @@ class Slime(AECEnv):
 
         cluster = -1
         for p in self.cluster_patches[self.learners[current_agent]['pos']]:
-            cluster += len(self.patches[p]['turtles'])
+            for turtle in self.patches[p]['turtles']:
+                if self.learners[current_agent]['mode'] == 'c' and self.learners[turtle]['mode'] != 'c':
+                    continue
+                cluster += 1
         
         return cluster
     
