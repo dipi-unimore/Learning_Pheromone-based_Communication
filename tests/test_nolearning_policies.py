@@ -34,6 +34,24 @@ class TestNoLearningPolicies(unittest.TestCase):
         self.assertEqual(policy(np.array([0.9, 0.1, 2.0]), 0.9, 2), 1)
         self.assertEqual(policy(np.array([0.9, 1.0, 0.0]), 0.9, 2), 3)
 
+    def test_walk_and_drop_clustering_threshold_and_observation_range(self):
+        policy = deterministic_policy.walk_and_drop_clustering_policy
+        self.assertEqual(policy(np.array([0.0, 0.0, 0.0]), 0.9, 3), 4)
+        self.assertEqual(policy(np.array([0.9, 0.1, 2.0]), 0.9, 2), 4)
+        self.assertEqual(policy(np.array([0.9, 1.0, 0.0]), 0.9, 2), 2)
+
+    def test_walk_and_drop_selection_preserves_scattering_policy(self):
+        def action(mode, state):
+            return deterministic_policy.mixed_policy(
+                mode, 0, np.array(state), 0.9, 2, {}, {},
+                clustering_policy="walk-and-drop-follow",
+            )
+
+        self.assertEqual(action("c", [0.0, 0.0]), 4)
+        self.assertEqual(action("c", [0.0, 1.0]), 2)
+        self.assertEqual(action("s", [0.0, 0.0]), 1)
+        self.assertEqual(action("s", [0.0, 1.0]), 3)
+
     def test_legacy_policy_is_unchanged(self):
         policy = deterministic_policy.policy
         self.assertEqual(policy(np.array([1.0, 1.0]), 0.9), 5)

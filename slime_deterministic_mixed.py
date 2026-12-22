@@ -49,12 +49,13 @@ def create_logger(
     episodes: int,
     log_params: Dict,
     run_tag: str = "",
+    clustering_policy: str = "phased",
 ) -> Tuple[Logger, int]:
     """
     Create the logger using the same schema as slime_iql evaluation.
     """
 
-    l_params = {"test_episodes": episodes}
+    l_params = {"test_episodes": episodes, "clustering_policy": clustering_policy}
     log_every = log_params["test_log_every"]
     buffer_size = log_params["buffer_size"]
     logger = Logger(
@@ -77,11 +78,13 @@ def run(
     log_every: int,
     logger: Logger,
     visualizer=None,
+    clustering_policy: str = "phased",
 ) -> None:
     """
     Deterministic mixed-population evaluation loop with slime_iql-like logging.
     """
 
+    deterministic_policy.validate_clustering_policy(clustering_policy, params["actions"])
     n_obs = env.observations_n()
     n_actions = env.actions_n()
     (
@@ -120,6 +123,7 @@ def run(
                     env.sniff_patches,
                     no_pheromone_state,
                     pheromone_alternation_state,
+                    clustering_policy,
                 )
                 env.step(action)
 
@@ -220,6 +224,7 @@ def main(args, params: Dict) -> None:
         args.episodes,
         log_params,
         run_tag=f"det_mixed_seed_{args.random_seed}",
+        clustering_policy=args.clustering_policy,
     )
 
     run_start = datetime.datetime.now()
@@ -230,6 +235,7 @@ def main(args, params: Dict) -> None:
         log_every,
         logger,
         visualizer=env_vis,
+        clustering_policy=args.clustering_policy,
     )
     run_end = datetime.datetime.now()
     logger.save_computation_time(run_end - run_start, train=False)
@@ -262,6 +268,14 @@ def check_args(args) -> bool:
 
 def run_experiments(args) -> None:
     config = read_nolearn_params(args.nolearn_params_path)
+    clustering_policy = (
+        args.clustering_policy
+        if args.clustering_policy is not None
+        else config.get("clustering_policy", "phased")
+    )
+    deterministic_policy.validate_clustering_policy(
+        clustering_policy, config["env_params"]["actions"]
+    )
     if args.random_seeds:
         seeds = args.random_seeds
     elif args.random_seed is not None:
@@ -277,6 +291,7 @@ def run_experiments(args) -> None:
         run_args.random_seed = seed
         run_args.episodes = args.episodes if args.episodes is not None else config["episodes"]
         run_args.render = args.render if args.render is not None else config["render"]
+        run_args.clustering_policy = clustering_policy
         print(f"\n[SEED {seed}] Current args: {run_args}")
         main(run_args, config["env_params"])
 
@@ -314,6 +329,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--random_seeds", type=int, nargs="+", default=None, required=False)
     parser.add_argument("--episodes", type=int, default=None, required=False)
     parser.add_argument("--render", type=parse_bool, default=None, required=False)
+    parser.add_argument("--clustering_policy", choices=deterministic_policy.CLUSTERING_POLICIES, default=None)
     return parser.parse_args(argv)
 
 

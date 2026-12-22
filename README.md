@@ -149,6 +149,8 @@ Use `--random_seed` for a single seed or `--random_seeds` for a custom list;
 if both are provided, `--random_seeds` takes precedence. `--episodes` and
 `--render True` or `--render False` override the corresponding configuration
 values. Use `--nolearn_params_path` to select a different JSON configuration.
+The `clustering_policy` configuration field selects `"phased"` (the default) or
+`"walk-and-drop-follow"`; `--clustering_policy` overrides it for a run.
 
 **Policy rules**
 
@@ -156,7 +158,7 @@ Both policies inspect the agent's observation of its `sniff-patches` neighboring
 patches. Pheromone is considered smelled if **any** observed value is strictly
 greater than `sniff-threshold`; a value equal to the threshold does not count.
 
-- **Clustering agents** (`mode = c`): While no pheromone is smelled, each agent
+- **Clustering agents**, `phased` policy (`mode = c`): While no pheromone is smelled, each agent
   alternates between depositing pheromone (action 1) and random-walking (action 0),
   starting with a deposit phase. Each phase has a newly sampled duration of
   5–15 ticks inclusive. On detecting pheromone in its observation, the agent
@@ -164,8 +166,12 @@ greater than `sniff-threshold`; a value equal to the threshold does not count.
   following pheromone (action 2), starting with a deposit. When pheromone is no
   longer smelled, this alternation is discarded and a new deposit phase starts.
   Phase state is independent per agent and cleared at the start of each episode.
+- **Clustering agents**, `walk-and-drop-follow` policy: If no observed patch
+  exceeds the threshold, select `walk-and-drop` (action 4); otherwise, select
+  `move-toward-chemical` (action 2). This policy has no phase state.
 - **Scattering agents** (`mode = s`): If no pheromone is smelled, they deposit
-  pheromone (action 1); otherwise, they select `move-away-chemical` (action 3).
+  pheromone (action 1); otherwise, they select `move-away-chemical` (action 3),
+  regardless of the clustering policy.
 
 Despite the name, the experiment is not entirely deterministic: phase durations
 and some movement choices are random, with each run controlled by its seed.
@@ -177,8 +183,9 @@ movement action executes. The CSV records the selected action, even if this
 fallback occurs.
 
 The mixed experiment also exposes `walk-and-drop` (action 4): the agent random-walks
-and then deposits pheromone at its new position in the same step. The policies
-above do not currently select it. When selected, the logger counts it only in the
+and then deposits pheromone at its new position in the same step. The
+`walk-and-drop-follow` clustering policy selects it when no pheromone is smelled.
+When selected, the logger counts it only in the
 `walk-and-drop` columns, not as separate `random-walk` and `drop-chemical` actions.
 To enable it in other experiments, add `"walk-and-drop"` as the fifth entry in their
 environment `actions` list, after the four standard actions. Existing IQL
@@ -203,6 +210,7 @@ python slime_deterministic_mixed.py
 ```bash
 python slime_deterministic_mixed.py --random_seeds 10 20 30 --episodes 1
 python slime_deterministic_mixed.py --random_seed 99 --episodes 1
+python slime_deterministic_mixed.py --clustering_policy walk-and-drop-follow --random_seed 99 --episodes 1
 python slime_deterministic_mixed.py --nolearn_params_path path/to/nolearn-params.json
 ```
 

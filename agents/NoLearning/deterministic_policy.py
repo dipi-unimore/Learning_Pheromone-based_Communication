@@ -3,7 +3,10 @@ import random
 import numpy as np
 from tqdm import tqdm
 from numpy.typing import NDArray
-from typing import Dict, Tuple, TypedDict
+from typing import Dict, Sequence, Tuple, TypedDict
+
+
+CLUSTERING_POLICIES = ("phased", "walk-and-drop-follow")
 
 
 class NoPheromonePhase(TypedDict):
@@ -70,6 +73,23 @@ def deterministic_scattering_policy(state: NDArray, threshold: float, sniff_patc
     return 3
 
 
+def walk_and_drop_clustering_policy(state: NDArray, threshold: float, sniff_patches: int) -> int:
+    """
+    Follow pheromone above the threshold, or walk and deposit when none is sensed.
+    """
+
+    return 2 if np.any(state[:sniff_patches] > threshold) else 4
+
+
+def validate_clustering_policy(clustering_policy: str, actions: Sequence[str]) -> None:
+    if clustering_policy not in CLUSTERING_POLICIES:
+        raise ValueError(f"Unknown clustering policy '{clustering_policy}'")
+    if clustering_policy == "walk-and-drop-follow" and (
+        len(actions) <= 4 or actions[4] != "walk-and-drop"
+    ):
+        raise ValueError("walk-and-drop-follow requires walk-and-drop as action 4")
+
+
 def mixed_policy(
     mode: str,
     agent_id: int,
@@ -78,16 +98,21 @@ def mixed_policy(
     sniff_patches: int,
     no_pheromone_state: Dict[int, NoPheromonePhase],
     pheromone_alternation_state: Dict[int, str],
+    clustering_policy: str = "phased",
 ) -> int:
     if mode == "c":
-        return deterministic_clustering_policy(
-            agent_id,
-            state,
-            threshold,
-            sniff_patches,
-            no_pheromone_state,
-            pheromone_alternation_state,
-        )
+        if clustering_policy == "phased":
+            return deterministic_clustering_policy(
+                agent_id,
+                state,
+                threshold,
+                sniff_patches,
+                no_pheromone_state,
+                pheromone_alternation_state,
+            )
+        if clustering_policy == "walk-and-drop-follow":
+            return walk_and_drop_clustering_policy(state, threshold, sniff_patches)
+        raise ValueError(f"Unknown clustering policy '{clustering_policy}'")
     if mode == "s":
         return deterministic_scattering_policy(state, threshold, sniff_patches)
     raise ValueError(f"Unknown agent mode '{mode}'")

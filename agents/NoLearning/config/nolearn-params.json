@@ -29,6 +29,7 @@
         "PATCH_SIZE": 20,
         "TURTLE_SIZE": 16
     },
+    "clustering_policy": "walk-and-drop-follow",
     "random_seeds": [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
     "episodes": 100,
     "render": false
