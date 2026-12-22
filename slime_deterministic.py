@@ -139,7 +139,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--params_path",
         type=str,
-        default="environments/slime/config/env-params-1.json",
+        default="environments/slime/config/env-params.json",
         required=False
     )
     
@@ -152,9 +152,9 @@ if __name__ == "__main__":
     
     parser.add_argument("--random_seed", type=int, default=42, required=False)
     
-    parser.add_argument("--episodes", type=int, default=500, required=False)
+    parser.add_argument("--episodes", type=int, default=100, required=False)
     
-    parser.add_argument("--render", type=bool, default=False, required=False)
+    parser.add_argument("--render", type=bool, default=True, required=False)
     
     args = parser.parse_args()
     if check_args(args):

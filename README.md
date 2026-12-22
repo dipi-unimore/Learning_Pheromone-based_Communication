@@ -113,6 +113,36 @@ The main script is `slime_deterministic.py`, which accepts the following command
 python slime_deterministic.py --random_seed 99 --episodes 100 --render True 
 ```
 
+### Deterministic Mixed-Population Experiment
+
+The script `slime_deterministic_mixed.py` runs a deterministic policy for both clustering and scattering agents with:
+- world-size `22x22`
+- clustering-agents `10`
+- scattering-agents `10`
+- sniff-threshold `0.9`
+- sniff-patches `5`
+- wiggle-patches `5`
+- diffuse-area `0.5`
+- diffuse-radius `1.0`
+- evaporation-rate `0.95`
+- lay-area `1`
+- lay-amount `3`
+- cluster-threshold `1`
+- cluster-radius `1`
+- ticks `500`
+
+It logs results through the same pipeline/schema used by `slime_iql` evaluation runs, so output CSVs are generated under `runs/eval/...` with the same metrics format expected by existing plotting scripts.
+
+Deterministic policies used:
+- **Clustering agents** (`mode = c`): they use only the local observation over `sniff-patches`; if **no observed patch has pheromone strictly greater than `sniff-threshold`**, they follow a cycle: `drop-chemical` (action 1) for a random 5–15 ticks, then `random-walk` (action 0) for a random 5–15 ticks, repeating while that condition holds. If at least one observed patch is strictly above `sniff-threshold`, they interrupt that cycle and alternate `drop-chemical` (action 1) and `move-toward-chemical` (action 2) for as long as the condition holds.
+- **Scattering agents** (`mode = s`): they use only the local observation over `sniff-patches`; if **no observed patch has pheromone strictly greater than `sniff-threshold`**, they choose `drop-chemical` (action 1); otherwise they choose `move-away-chemical` (action 3).
+
+**Run example**
+
+```bash
+python slime_deterministic_mixed.py --random_seed 99 --episodes 1
+```
+
 ---
 
 ## ⚙️ Key Parameters
