@@ -1,7 +1,97 @@
+import random
+
 import numpy as np
 from tqdm import tqdm
 from numpy.typing import NDArray
-from typing import Dict, Tuple
+from typing import Dict, Tuple, TypedDict
+
+
+class NoPheromonePhase(TypedDict):
+    phase: str
+    remaining_ticks: int
+
+
+def deterministic_clustering_policy(
+    agent_id: int,
+    state: NDArray,
+    threshold: float,
+    sniff_patches: int,
+    no_pheromone_state: Dict[int, NoPheromonePhase],
+    pheromone_alternation_state: Dict[int, str],
+) -> int:
+    """
+    Alternate 5-15 tick deposit and walk phases without detectable pheromone.
+    When pheromone is sensed, reset that cycle and alternate deposit and follow.
+    """
+
+    smells_pheromone = np.any(state[:sniff_patches] > threshold)
+
+    if smells_pheromone:
+        no_pheromone_state.pop(agent_id, None)
+
+        next_phase = pheromone_alternation_state.get(agent_id, "drop")
+        if next_phase == "drop":
+            pheromone_alternation_state[agent_id] = "follow"
+            return 1
+
+        pheromone_alternation_state[agent_id] = "drop"
+        return 2
+
+    pheromone_alternation_state.pop(agent_id, None)
+
+    phase_state = no_pheromone_state.get(agent_id)
+    if phase_state is None:
+        phase_state = {
+            "phase": "drop",
+            "remaining_ticks": random.randint(5, 15),
+        }
+        no_pheromone_state[agent_id] = phase_state
+
+    action = 1 if phase_state["phase"] == "drop" else 0
+    phase_state["remaining_ticks"] -= 1
+
+    if phase_state["remaining_ticks"] == 0:
+        if phase_state["phase"] == "drop":
+            phase_state["phase"] = "walk"
+        else:
+            phase_state["phase"] = "drop"
+        phase_state["remaining_ticks"] = random.randint(5, 15)
+
+    return action
+
+
+def deterministic_scattering_policy(state: NDArray, threshold: float, sniff_patches: int) -> int:
+    """
+    Deposit when no patch exceeds the threshold; otherwise avoid pheromone.
+    """
+
+    if not np.any(state[:sniff_patches] > threshold):
+        return 1
+    return 3
+
+
+def mixed_policy(
+    mode: str,
+    agent_id: int,
+    state: NDArray,
+    threshold: float,
+    sniff_patches: int,
+    no_pheromone_state: Dict[int, NoPheromonePhase],
+    pheromone_alternation_state: Dict[int, str],
+) -> int:
+    if mode == "c":
+        return deterministic_clustering_policy(
+            agent_id,
+            state,
+            threshold,
+            sniff_patches,
+            no_pheromone_state,
+            pheromone_alternation_state,
+        )
+    if mode == "s":
+        return deterministic_scattering_policy(state, threshold, sniff_patches)
+    raise ValueError(f"Unknown agent mode '{mode}'")
+
 
 def policy(state: NDArray, threshold: float) -> int:
     """

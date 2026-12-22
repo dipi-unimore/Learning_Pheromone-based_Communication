@@ -1,4 +1,5 @@
 import csv
+import json
 import os
 import tempfile
 import unittest
@@ -23,17 +24,19 @@ class TestDeterministicMixedSeeds(unittest.TestCase):
                     [call.args[0].random_seed for call in main.call_args_list],
                     expected,
                 )
-                self.assertEqual(args.episodes, 10)
+                self.assertTrue(all(call.args[0].episodes == 100 for call in main.call_args_list))
 
     def test_default_seeds_produce_separate_iql_compatible_logs(self):
-        args = experiment.parse_args(["--episodes", "1"])
-        args.render = False
-        params = experiment.build_experiment_params()
+        config = experiment.read_nolearn_params("agents/NoLearning/config/nolearn-params.json")
+        params = config["env_params"]
         params["episode_ticks"] = 3
 
         with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = os.path.join(tmpdir, "nolearn-params.json")
+            with open(config_path, "w", encoding="utf-8") as file:
+                json.dump(config, file)
+            args = experiment.parse_args(["--nolearn_params_path", config_path, "--episodes", "1"])
             with patch.object(experiment, "__file__", os.path.join(tmpdir, "runner.py")), \
-                 patch.object(experiment, "build_experiment_params", return_value=params), \
                  patch.object(experiment, "tqdm", side_effect=lambda iterable, **kwargs: iterable):
                 experiment.run_experiments(args)
 
@@ -58,6 +61,39 @@ class TestDeterministicMixedSeeds(unittest.TestCase):
                         sum(int(row[f"{population} {action}"]) for action in params["actions"]),
                         30,
                     )
+
+    def test_config_defaults_and_cli_overrides(self):
+        config = experiment.read_nolearn_params("agents/NoLearning/config/nolearn-params.json")
+        config.update(random_seeds=[8, 9], episodes=2, render=True)
+        config["env_params"]["episode_ticks"] = 4
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = os.path.join(tmpdir, "config.json")
+            with open(config_path, "w", encoding="utf-8") as file:
+                json.dump(config, file)
+            with patch.object(experiment, "main") as main:
+                args = experiment.parse_args(["--nolearn_params_path", config_path])
+                experiment.run_experiments(args)
+                self.assertEqual([call.args[0].random_seed for call in main.call_args_list], [8, 9])
+                self.assertTrue(all(call.args[0].render for call in main.call_args_list))
+                self.assertTrue(all(call.args[0].episodes == 2 for call in main.call_args_list))
+                self.assertTrue(all(call.args[1]["episode_ticks"] == 4 for call in main.call_args_list))
+
+            with patch.object(experiment, "main") as main:
+                args = experiment.parse_args([
+                    "--nolearn_params_path", config_path, "--random_seed", "42",
+                    "--episodes", "3", "--render", "False",
+                ])
+                experiment.run_experiments(args)
+                run_args = main.call_args.args[0]
+                self.assertEqual((run_args.random_seed, run_args.episodes, run_args.render), (42, 3, False))
+
+    def test_invalid_config_fails_explicitly(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = os.path.join(tmpdir, "config.json")
+            with open(config_path, "w", encoding="utf-8") as file:
+                json.dump({"env_params": {}, "random_seeds": [], "episodes": 1, "render": False}, file)
+            with self.assertRaisesRegex(ValueError, "random_seeds"):
+                experiment.read_nolearn_params(config_path)
 
 
 if __name__ == "__main__":

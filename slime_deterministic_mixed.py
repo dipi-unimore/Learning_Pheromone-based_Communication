@@ -10,66 +10,37 @@ import numpy as np
 from tqdm import tqdm
 
 from agents.IQLearning import iql
+from agents.NoLearning import deterministic_policy
 from agents.utils.logger import Logger
 from environments.slime.slime import Slime
 
 
-DEFAULT_RANDOM_SEEDS = tuple(range(10, 101, 10))
-
-
-def build_experiment_params() -> Dict:
-    """
-    Build the fixed mixed-population deterministic experiment parameters.
-    """
-
-    return {
-        "cluster_learners": 10,
-        "scatter_learners": 10,
-        "actions": [
-            "random-walk",
-            "drop-chemical",
-            "move-toward-chemical",
-            "move-away-chemical",
-        ],
-        "sniff_threshold": 0.9,
-        "sniff_patches": 5,
-        "wiggle_patches": 5,
-        "diffuse_area": 0.5,
-        # scipy.ndimage.gaussian_filter requires integer radius.
-        "diffuse_radius": 1,
-        "evaporation": 0.95,
-        "lay_area": 1,
-        "lay_amount": 3,
-        "cluster_threshold": 1,
-        "cluster_radius": 1,
-        "cluster_rew": 10,
-        "cluster_penalty": -1,
-        "scatter_rew": 0,
-        "scatter_penalty": -1,
-        "episode_ticks": 500,
-        "W": 22,
-        "H": 22,
-        "PATCH_SIZE": 20,
-        "TURTLE_SIZE": 16,
-    }
-
-
 def read_params(visualizer_params_path: str, logger_params_path: str) -> Tuple[Dict, Dict]:
-    v_params, log_params = dict(), dict()
-
-    try:
-        with open(visualizer_params_path) as f:
-            v_params = json.load(f)
-    except Exception as e:
-        print(f"[ERROR] could not open visualizer params file: {e}")
-
-    try:
-        with open(logger_params_path) as f:
-            log_params = json.load(f)
-    except Exception as e:
-        print(f"[ERROR] could not open logger params file: {e}")
-
+    with open(visualizer_params_path, encoding="utf-8") as f:
+        v_params = json.load(f)
+    with open(logger_params_path, encoding="utf-8") as f:
+        log_params = json.load(f)
     return v_params, log_params
+
+
+def read_nolearn_params(path: str) -> Dict:
+    with open(path, encoding="utf-8") as f:
+        params = json.load(f)
+
+    if not isinstance(params, dict):
+        raise ValueError(f"{path}: expected a JSON object")
+    if not isinstance(params.get("env_params"), dict):
+        raise ValueError(f"{path}: env_params must be an object")
+    seeds = params.get("random_seeds")
+    if not isinstance(seeds, list) or not seeds or any(
+        type(seed) is not int or not 0 <= seed < 2**32 for seed in seeds
+    ):
+        raise ValueError(f"{path}: random_seeds must be a non-empty list of integers in [0, 2**32)")
+    if type(params.get("episodes")) is not int or params["episodes"] <= 0:
+        raise ValueError(f"{path}: episodes must be a positive integer")
+    if not isinstance(params.get("render"), bool):
+        raise ValueError(f"{path}: render must be a boolean")
+    return params
 
 
 def create_logger(
@@ -97,98 +68,6 @@ def create_logger(
         run_tag=run_tag,
     )
     return logger, log_every
-
-
-def deterministic_clustering_policy(
-    agent_id: int,
-    state: np.ndarray,
-    threshold: float,
-    sniff_patches: int,
-    no_pheromone_state: Dict[int, Dict[str, int]],
-    pheromone_alternation_state: Dict[int, str],
-) -> int:
-    """
-    Clustering policy:
-    - if no patch in the sniffed area has pheromone strictly above threshold,
-      follow a per-agent cycle:
-      1) deposit pheromone (action 1) for a random 5..15 ticks,
-      2) random-walk (action 0) for a random 5..15 ticks,
-      and repeat while pheromone remains absent;
-    - if at least one patch in the sniffed area is strictly above threshold,
-      alternate per-agent actions while pheromone is sensed:
-      drop-chemical (action 1), then move-toward-chemical (action 2), then repeat.
-    """
-
-    smells_pheromone = np.any(state[:sniff_patches] > threshold)
-
-    if smells_pheromone:
-        no_pheromone_state.pop(agent_id, None)
-
-        next_phase = pheromone_alternation_state.get(agent_id, "drop")
-        if next_phase == "drop":
-            pheromone_alternation_state[agent_id] = "follow"
-            return 1
-
-        pheromone_alternation_state[agent_id] = "drop"
-        return 2
-
-    pheromone_alternation_state.pop(agent_id, None)
-
-    phase_state = no_pheromone_state.get(agent_id)
-    if phase_state is None:
-        phase_state = {
-            "phase": "drop",
-            "remaining_ticks": random.randint(5, 15),
-        }
-        no_pheromone_state[agent_id] = phase_state
-
-    action = 1 if phase_state["phase"] == "drop" else 0
-    phase_state["remaining_ticks"] -= 1
-
-    if phase_state["remaining_ticks"] == 0:
-        if phase_state["phase"] == "drop":
-            phase_state["phase"] = "walk"
-        else:
-            phase_state["phase"] = "drop"
-        phase_state["remaining_ticks"] = random.randint(5, 15)
-
-    return action
-
-
-def deterministic_scattering_policy(state: np.ndarray, threshold: float, sniff_patches: int) -> int:
-    """
-    Scattering policy:
-    - if no patch in the sniffed area has pheromone strictly above threshold,
-      deposit pheromone (action 1);
-    - otherwise move away from pheromone (action 3).
-    """
-
-    if not np.any(state[:sniff_patches] > threshold):
-        return 1
-    return 3
-
-
-def deterministic_policy(
-    mode: str,
-    agent_id: int,
-    state: np.ndarray,
-    threshold: float,
-    sniff_patches: int,
-    no_pheromone_state: Dict[int, Dict[str, int]],
-    pheromone_alternation_state: Dict[int, str],
-) -> int:
-    if mode == "c":
-        return deterministic_clustering_policy(
-            agent_id,
-            state,
-            threshold,
-            sniff_patches,
-            no_pheromone_state,
-            pheromone_alternation_state,
-        )
-    if mode == "s":
-        return deterministic_scattering_policy(state, threshold, sniff_patches)
-    raise ValueError(f"Unknown agent mode '{mode}'")
 
 
 def run(
@@ -233,7 +112,7 @@ def run(
         for tick in tqdm(range(1, params["episode_ticks"] + 1), desc="TICKS", colour="green", leave=False):
             for agent in env.agent_iter(max_iter=agents_num):
                 state, reward, _, _, _ = env.last(agent)
-                action = deterministic_policy(
+                action = deterministic_policy.mixed_policy(
                     env.learners[int(agent)]["mode"],
                     int(agent),
                     state,
@@ -321,12 +200,11 @@ def run(
     print("Deterministic mixed run finished!\n")
 
 
-def main(args) -> None:
+def main(args, params: Dict) -> None:
     random.seed(args.random_seed)
     np.random.seed(args.random_seed)
 
     curdir = os.path.dirname(os.path.abspath(__file__))
-    params = build_experiment_params()
     v_params, log_params = read_params(args.visualizer_params_path, args.logger_params_path)
 
     env = Slime(args.random_seed, **params)
@@ -362,6 +240,12 @@ def main(args) -> None:
 
 def check_args(args) -> bool:
     assert (
+        args.nolearn_params_path != ""
+        and os.path.isfile(args.nolearn_params_path)
+        and args.nolearn_params_path.endswith(".json")
+    ), "[ERROR] no-learning params path is empty or is not a file or is not a json file"
+
+    assert (
         args.visualizer_params_path != ""
         and os.path.isfile(args.visualizer_params_path)
         and args.visualizer_params_path.endswith(".json")
@@ -373,28 +257,48 @@ def check_args(args) -> bool:
         and args.logger_params_path.endswith(".json")
     ), "[ERROR] logger params path is empty or is not a file or is not a json file"
 
-    assert args.episodes > 0, "[ERROR] episodes must be > 0"
+    assert args.episodes is None or args.episodes > 0, "[ERROR] episodes must be > 0"
     return True
 
 
 def run_experiments(args) -> None:
+    config = read_nolearn_params(args.nolearn_params_path)
     if args.random_seeds:
         seeds = args.random_seeds
     elif args.random_seed is not None:
         seeds = [args.random_seed]
     else:
-        seeds = DEFAULT_RANDOM_SEEDS
+        seeds = config["random_seeds"]
+
+    if any(not 0 <= seed < 2**32 for seed in seeds):
+        raise ValueError("Random seeds must be integers in [0, 2**32)")
 
     for seed in seeds:
         run_args = argparse.Namespace(**vars(args))
         run_args.random_seed = seed
+        run_args.episodes = args.episodes if args.episodes is not None else config["episodes"]
+        run_args.render = args.render if args.render is not None else config["render"]
         print(f"\n[SEED {seed}] Current args: {run_args}")
-        main(run_args)
+        main(run_args, config["env_params"])
+
+
+def parse_bool(value: str) -> bool:
+    if value.lower() == "true":
+        return True
+    if value.lower() == "false":
+        return False
+    raise argparse.ArgumentTypeError("expected True or False")
 
 
 def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
 
+    parser.add_argument(
+        "--nolearn_params_path",
+        type=str,
+        default="agents/NoLearning/config/nolearn-params.json",
+        required=False,
+    )
     parser.add_argument(
         "--visualizer_params_path",
         type=str,
@@ -409,8 +313,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     )
     parser.add_argument("--random_seed", type=int, default=None, required=False)
     parser.add_argument("--random_seeds", type=int, nargs="+", default=None, required=False)
-    parser.add_argument("--episodes", type=int, default=100, required=False)
-    parser.add_argument("--render", type=bool, default=False, required=False)
+    parser.add_argument("--episodes", type=int, default=None, required=False)
+    parser.add_argument("--render", type=parse_bool, default=None, required=False)
     return parser.parse_args(argv)
 
 

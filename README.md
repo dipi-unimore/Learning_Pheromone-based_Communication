@@ -121,7 +121,11 @@ python slime_deterministic.py --random_seed 99 --episodes 100 --render True
 
 ### Deterministic Mixed-Population Experiment
 
-The script `slime_deterministic_mixed.py` runs a deterministic policy for both clustering and scattering agents with:
+The script `slime_deterministic_mixed.py` runs the policies in
+`agents/NoLearning/deterministic_policy.py` for both clustering and scattering
+agents. Its default configuration, `agents/NoLearning/config/nolearn-params.json`,
+contains the environment settings, seeds, episode count and rendering setting.
+The default environment settings are:
 - world-size `22x22`
 - clustering-agents `10`
 - scattering-agents `10`
@@ -142,7 +146,9 @@ By default, the experiment runs 100 episodes for each of the seeds
 `10, 20, 30, 40, 50, 60, 70, 80, 90, 100`, with a separate seed-tagged output
 directory for each run. Rendering is disabled by default.
 Use `--random_seed` for a single seed or `--random_seeds` for a custom list;
-if both are provided, `--random_seeds` takes precedence.
+if both are provided, `--random_seeds` takes precedence. `--episodes` and
+`--render True` or `--render False` override the corresponding configuration
+values. Use `--nolearn_params_path` to select a different JSON configuration.
 
 **Policy rules**
 
@@ -188,6 +194,7 @@ python slime_deterministic_mixed.py
 ```bash
 python slime_deterministic_mixed.py --random_seeds 10 20 30 --episodes 1
 python slime_deterministic_mixed.py --random_seed 99 --episodes 1
+python slime_deterministic_mixed.py --nolearn_params_path path/to/nolearn-params.json
 ```
 
 ---
@@ -244,6 +251,7 @@ The following .json configuration files are used to manage the experiment's para
 |`/environments/slime/config/env_visualizer.json` |	Controls the rendering configuration for visualizing the environment|
 |`/agent/IQLearning/config/learning-params.json` |	Contains learning-related parameters such as learning rate, epsilon decay, etc.|
 |`/agent/IQLearning/config/logger-params.json` |	Configures the logging behavior and export mode.|
+|`/agents/NoLearning/config/nolearn-params.json` | Defines the mixed deterministic experiment's environment, seeds, episode count and rendering defaults.|
 
 ---
 
