@@ -25,7 +25,7 @@ def create_agent(
     #   1: drop-chemical 
     #   2: move-toward-chemical 
     #   3: move-away-chemical 
-    #   4: walk-and-drop 
+    #   4: walk-and-drop
     #   5: move-and-drop
     cluster_actions_dict = {
         str(ep): {

@@ -176,6 +176,15 @@ current observation has no value **at or above** the threshold when either
 movement action executes. The CSV records the selected action, even if this
 fallback occurs.
 
+The mixed experiment also exposes `walk-and-drop` (action 4): the agent random-walks
+and then deposits pheromone at its new position in the same step. The policies
+above do not currently select it. When selected, the logger counts it only in the
+`walk-and-drop` columns, not as separate `random-walk` and `drop-chemical` actions.
+To enable it in other experiments, add `"walk-and-drop"` as the fifth entry in their
+environment `actions` list, after the four standard actions. Existing IQL
+configurations retain four actions by default; enabling a fifth changes the
+Q-table action dimension, so existing four-action weights are not compatible.
+
 The policy checks the observation returned by `env.last()` on every agent turn.
 In the current environment, that observation is initialized to zero at reset
 and then updated during the agent's preceding `env.step()`, before its action.

@@ -124,7 +124,6 @@ def run(
                 env.step(action)
 
                 if env.learners[int(agent)]["mode"] == "c":
-                    # Keep action ids in 0..3 so counts map 1:1 to params["actions"] and Logger columns.
                     cluster_actions_dict[str(ep)][str(action)] += 1
                     cluster_action_dict[str(ep)][str(agent)][str(action)] += 1
                     cluster_reward_dict[str(ep)][str(agent)] += round(reward, 2)

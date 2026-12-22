@@ -1,0 +1,35 @@
+{
+    "env_params": {
+        "cluster_learners": 10,
+        "scatter_learners": 10,
+        "actions": [
+            "random-walk",
+            "drop-chemical",
+            "move-toward-chemical",
+            "move-away-chemical",
+            "walk-and-drop"
+        ],
+        "sniff_threshold": 0.9,
+        "sniff_patches": 5,
+        "wiggle_patches": 5,
+        "diffuse_area": 0.5,
+        "diffuse_radius": 1,
+        "evaporation": 0.95,
+        "lay_area": 1,
+        "lay_amount": 3,
+        "cluster_threshold": 1,
+        "cluster_radius": 1,
+        "cluster_rew": 10,
+        "cluster_penalty": -1,
+        "scatter_rew": 0,
+        "scatter_penalty": -1,
+        "episode_ticks": 500,
+        "W": 22,
+        "H": 22,
+        "PATCH_SIZE": 20,
+        "TURTLE_SIZE": 16
+    },
+    "random_seeds": [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
+    "episodes": 100,
+    "render": false
+}

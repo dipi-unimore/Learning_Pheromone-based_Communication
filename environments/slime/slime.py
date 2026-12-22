@@ -149,6 +149,17 @@ class Slime(AECEnv):
         self.ph_fov = self._field_of_view(self.sniff_patches)
 
         self.actions = kwargs['actions']
+        if "walk-and-drop" in self.actions and (
+            tuple(self.actions[:5]) != (
+                "random-walk",
+                "drop-chemical",
+                "move-toward-chemical",
+                "move-away-chemical",
+                "walk-and-drop",
+            )
+            or self.actions.count("walk-and-drop") != 1
+        ):
+            raise ValueError("walk-and-drop must be the fifth action, after the four standard actions")
         self._action_spaces = {
             a: Discrete(len(self.actions))
             for a in self.possible_agents
@@ -411,6 +422,14 @@ class Slime(AECEnv):
     def do_action1(self) -> None:
         self.patches = self.lay_pheromone(self.patches, self.learners[self.agent]['pos'])
 
+    def do_action4(self) -> None:
+        """
+        Random-walk, then deposit pheromone at the new position.
+        """
+
+        self.patches, self.learners[self.agent] = self.walk(self.patches, self.learners[self.agent])
+        self.patches = self.lay_pheromone(self.patches, self.learners[self.agent]['pos'])
+
     def _find_max_pheromone(
         self,
         agent: Dict,
@@ -569,9 +588,8 @@ class Slime(AECEnv):
             self.do_action2()
         elif action == 3:       # Avoid pheromone: move-away-chemical
             self.do_action3()
-        elif action == 4:       # Walk and Lay pheromone: walk-and-drop
-            self.do_action0()
-            self.do_action1()
+        elif action == 4:       # Walk and lay pheromone: walk-and-drop
+            self.do_action4()
         elif action == 5:       # Follow pheromone and Lay pheromone: move-and-drop 
             self.do_action2()
             self.do_action1()
