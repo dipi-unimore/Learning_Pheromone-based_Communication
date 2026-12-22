@@ -104,8 +104,14 @@ The main script is `slime_deterministic.py`, which accepts the following command
 | Argument            | Type   | Default value  | Description                                                              |
 |---------------------|--------|----------------|--------------------------------------------------------------------------|
 | `--random_seed`     | int    | 42             | Change the default random seed for reproducibility.                      |
-| `--episodes`        | int    | 500            | Number of episodes.                                                      |
-| `--render`          | bool   | False          | If `True`, renders the environment visually.                             |
+| `--episodes`        | int    | 100            | Number of episodes.                                                      |
+| `--render`          | bool   | True           | If `True`, renders the environment visually.                             |
+
+This older runner supports **clustering agents only**: the environment configuration
+must set `scatter_learners` to `0`. Its policy checks the agent's observation
+against `sniff_threshold`. If **all** observed values are strictly above the
+threshold, it selects action 5, which follows pheromone and then deposits it.
+Otherwise it selects action 4, which random-walks and then deposits pheromone.
 
 **Run example**
 
@@ -132,14 +138,55 @@ The script `slime_deterministic_mixed.py` runs a deterministic policy for both c
 - ticks `500`
 
 It logs results through the same pipeline/schema used by `slime_iql` evaluation runs, so output CSVs are generated under `runs/eval/...` with the same metrics format expected by existing plotting scripts.
+By default, the experiment runs 100 episodes for each of the seeds
+`10, 20, 30, 40, 50, 60, 70, 80, 90, 100`, with a separate seed-tagged output
+directory for each run. Rendering is disabled by default.
+Use `--random_seed` for a single seed or `--random_seeds` for a custom list;
+if both are provided, `--random_seeds` takes precedence.
 
-Deterministic policies used:
-- **Clustering agents** (`mode = c`): they use only the local observation over `sniff-patches`; if **no observed patch has pheromone strictly greater than `sniff-threshold`**, they follow a cycle: `drop-chemical` (action 1) for a random 5–15 ticks, then `random-walk` (action 0) for a random 5–15 ticks, repeating while that condition holds. If at least one observed patch is strictly above `sniff-threshold`, they interrupt that cycle and alternate `drop-chemical` (action 1) and `move-toward-chemical` (action 2) for as long as the condition holds.
-- **Scattering agents** (`mode = s`): they use only the local observation over `sniff-patches`; if **no observed patch has pheromone strictly greater than `sniff-threshold`**, they choose `drop-chemical` (action 1); otherwise they choose `move-away-chemical` (action 3).
+**Policy rules**
 
-**Run example**
+Both policies inspect the agent's observation of its `sniff-patches` neighboring
+patches. Pheromone is considered smelled if **any** observed value is strictly
+greater than `sniff-threshold`; a value equal to the threshold does not count.
+
+- **Clustering agents** (`mode = c`): While no pheromone is smelled, each agent
+  alternates between depositing pheromone (action 1) and random-walking (action 0),
+  starting with a deposit phase. Each phase has a newly sampled duration of
+  5–15 ticks inclusive. On detecting pheromone in its observation, the agent
+  interrupts and discards that cycle, then alternates depositing (action 1) and
+  following pheromone (action 2), starting with a deposit. When pheromone is no
+  longer smelled, this alternation is discarded and a new deposit phase starts.
+  Phase state is independent per agent and cleared at the start of each episode.
+- **Scattering agents** (`mode = s`): If no pheromone is smelled, they deposit
+  pheromone (action 1); otherwise, they select `move-away-chemical` (action 3).
+
+Despite the name, the experiment is not entirely deterministic: phase durations
+and some movement choices are random, with each run controlled by its seed.
+Action 2 moves toward the highest pheromone value in the field of view; action 3
+chooses randomly among patches below the threshold, or the lowest-valued patch
+if none are below it. The environment falls back to random-walking if its
+current observation has no value **at or above** the threshold when either
+movement action executes. The CSV records the selected action, even if this
+fallback occurs.
+
+The policy checks the observation returned by `env.last()` on every agent turn.
+In the current environment, that observation is initialized to zero at reset
+and then updated during the agent's preceding `env.step()`, before its action.
+Thus, it may not reflect changes since that step or the agent's current position.
+The environment refreshes the observation again when executing the selected
+action, so action execution can use newer pheromone values than policy selection.
+
+**Run the ten default seeds**
 
 ```bash
+python slime_deterministic_mixed.py
+```
+
+**Run selected seeds**
+
+```bash
+python slime_deterministic_mixed.py --random_seeds 10 20 30 --episodes 1
 python slime_deterministic_mixed.py --random_seed 99 --episodes 1
 ```
 

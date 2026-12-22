@@ -14,6 +14,9 @@ from agents.utils.logger import Logger
 from environments.slime.slime import Slime
 
 
+DEFAULT_RANDOM_SEEDS = tuple(range(10, 101, 10))
+
+
 def build_experiment_params() -> Dict:
     """
     Build the fixed mixed-population deterministic experiment parameters.
@@ -374,7 +377,22 @@ def check_args(args) -> bool:
     return True
 
 
-if __name__ == "__main__":
+def run_experiments(args) -> None:
+    if args.random_seeds:
+        seeds = args.random_seeds
+    elif args.random_seed is not None:
+        seeds = [args.random_seed]
+    else:
+        seeds = DEFAULT_RANDOM_SEEDS
+
+    for seed in seeds:
+        run_args = argparse.Namespace(**vars(args))
+        run_args.random_seed = seed
+        print(f"\n[SEED {seed}] Current args: {run_args}")
+        main(run_args)
+
+
+def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
 
     parser.add_argument(
@@ -389,11 +407,14 @@ if __name__ == "__main__":
         default="agents/NoLearning/config/logger-params.json",
         required=False,
     )
-    parser.add_argument("--random_seed", type=int, default=42, required=False)
-    parser.add_argument("--episodes", type=int, default=10, required=False)
-    parser.add_argument("--render", type=bool, default=True, required=False)
+    parser.add_argument("--random_seed", type=int, default=None, required=False)
+    parser.add_argument("--random_seeds", type=int, nargs="+", default=None, required=False)
+    parser.add_argument("--episodes", type=int, default=100, required=False)
+    parser.add_argument("--render", type=bool, default=False, required=False)
+    return parser.parse_args(argv)
 
-    args = parser.parse_args()
+
+if __name__ == "__main__":
+    args = parse_args()
     if check_args(args):
-        print("Current args: ", args)
-        main(args)
+        run_experiments(args)
